@@ -94,3 +94,81 @@ with st.form('vivienda'):
     st.subheader('🏠 Características de la vivienda')
     a, b, c = st.columns(3, gap='medium')
     with a:
+        st.markdown('<div class="section-label">📐 Dimensiones y espacios</div>', unsafe_allow_html=True)
+        area = st.number_input('📏 Área construida (m²)', 30.0, 320.0, 150.0, step=5.0)
+        habitaciones = st.number_input('🛏️ Habitaciones', 1, 6, 3)
+        banos = st.number_input('🚿 Baños', 1, 5, 2)
+        parqueaderos = st.number_input('🚗 Parqueaderos', 0, 3, 1)
+    with b:
+        st.markdown('<div class="section-label">🏗️ Edificación y ubicación</div>', unsafe_allow_html=True)
+        antiguedad = st.number_input('📅 Antigüedad (años)', 0, 50, 0 if estado == 'Nuevo' else 10,
+                                     key=f'antiguedad_{estado}')
+        piso = 0 if tipo == 'Casa' else st.number_input('🏢 Piso', 1, 18, 4)
+        administracion = 0 if tipo == 'Casa' else st.number_input('💳 Administración mensual (COP)', 0, 2_000_000, 400_000, step=10_000)
+        distancia = st.number_input('🚇 Distancia al metro (km)', .1, 4.5, 1.2, step=.1)
+    with c:
+        st.markdown('<div class="section-label">✨ Servicios y comodidades</div>', unsafe_allow_html=True)
+        ascensor = False if tipo == 'Casa' else st.checkbox('🛗 Ascensor', value=True)
+        balcon = st.checkbox('🌇 Balcón', value=True)
+        piscina = False if tipo == 'Casa' else st.checkbox('🏊 Piscina')
+        vigilancia = False if tipo == 'Casa' else st.checkbox('🛡️ Vigilancia', value=True)
+        if tipo == 'Casa':
+            st.caption('🏡 En casas se asigna cero a piso, administración y servicios comunes, según el escenario simulado.')
+    st.markdown('---')
+    enviar = st.form_submit_button('🔍 Calcular precio estimado', type='primary', use_container_width=True)
+
+# 5. Inferencia y presentación del resultado
+def cop(valor):
+    return '$' + f'{valor:,.0f}'.replace(',', '.')
+
+if enviar:
+    if estado == 'Nuevo' and antiguedad > 1:
+        st.warning('Una vivienda nueva tiene máximo un año de antigüedad en el escenario de entrenamiento. Revisa la entrada.')
+        st.stop()
+
+    entrada = pd.DataFrame([{
+        'area_construida': area, 'estrato': estrato, 'habitaciones': habitaciones,
+        'banos': banos, 'parqueaderos': parqueaderos, 'antiguedad': antiguedad,
+        'piso': piso, 'ascensor': int(ascensor), 'balcon': int(balcon),
+        'piscina': int(piscina), 'vigilancia': int(vigilancia),
+        'administracion': administracion, 'distancia_metro': distancia,
+        'tipo_propiedad': tipo, 'sector': sector, 'estado_propiedad': estado
+    }], columns=FEATURES)
+
+    try:
+        precio = float(modelo.predict(entrada)[0])
+    except Exception as exc:
+        st.error(f'No fue posible generar una predicción: {exc}')
+        st.stop()
+
+    if not np.isfinite(precio) or precio <= 0:
+        st.warning('El modelo produjo una estimación no válida. Revisa las características; la regresión no garantiza precios positivos.')
+        st.stop()
+
+    st.divider()
+    st.subheader('📊 Resultado de la estimación')
+    m1, m2 = st.columns(2)
+    with m1:
+        st.markdown(f'''
+        <div class="result-card result-main">
+            <div class="result-label">💰 PRECIO ESTIMADO</div>
+            <div class="result-value">{cop(precio)}</div>
+            <div class="result-note">Pesos colombianos (COP)</div>
+        </div>
+        ''', unsafe_allow_html=True)
+    with m2:
+        st.markdown(f'''
+        <div class="result-card result-secondary">
+            <div class="result-label">📏 PRECIO POR M²</div>
+            <div class="result-value">{cop(precio / area)}</div>
+            <div class="result-note">COP por metro cuadrado construido</div>
+        </div>
+        ''', unsafe_allow_html=True)
+    st.caption('Estimación puntual del pipeline entrenado en Colab; no incluye intervalo de incertidumbre.')
+    with st.expander('🔬 Ver las variables enviadas al modelo'):
+        st.dataframe(entrada.T.rename(columns={0: 'Valor'}).astype(str), use_container_width=True)
+
+st.divider()
+st.markdown('''<div class="footer">🤖 Medellín Housing Lab · Proyecto educativo de Machine Learning<br>
+Imputación · StandardScaler · OneHotEncoder · LinearRegression<br>
+Inferencia sin reentrenamiento</div>''', unsafe_allow_html=True)
